@@ -160,8 +160,8 @@ test('signature changes with the text, not with an identical re-parse', () => {
 });
 
 test('settings: study section validated', () => {
-  assert.deepEqual(parseStudySettings(undefined), { root: 'study', device: '', minutes: 60, devTools: false });
-  assert.deepEqual(parseStudySettings({ root: ' /content\\study/ ', device: 'Adit iPad!', minutes: '45', devTools: true }), { root: 'content/study', device: 'adit-ipad', minutes: 45, devTools: true });
+  assert.deepEqual(parseStudySettings(undefined), { root: 'study', device: '', minutes: 60, devTools: false, hub: '' });
+  assert.deepEqual(parseStudySettings({ root: ' /content\\study/ ', device: 'Adit iPad!', minutes: '45', devTools: true }), { root: 'content/study', device: 'adit-ipad', minutes: 45, devTools: true, hub: '' });
   assert.equal(parseStudySettings({ minutes: 2 }).minutes, 10);
   assert.equal(parseStudySettings({ minutes: 5000 }).minutes, 600);
   assert.equal(parseStudySettings({ minutes: 'lots' }).minutes, 60);

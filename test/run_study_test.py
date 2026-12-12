@@ -207,7 +207,7 @@ def open_doc(page, doc, anchor=None):
 
 def section_settings(page):
     st = page.evaluate("() => ({ s: plugin.settings.study, ctx: plugin.study.settings() })")
-    check('settings: settings.study parsed and validated', st['s'] == {'root': 'study', 'device': 'test-pad', 'minutes': 45, 'devTools': False}, json.dumps(st['s']))
+    check('settings: settings.study parsed and validated', st['s'] == {'root': 'study', 'device': 'test-pad', 'minutes': 45, 'devTools': False, 'hub': ''}, json.dumps(st['s']))
     check('settings: the study context reads them', st['ctx']['device'] == 'test-pad' and st['ctx']['root'] == 'study' and st['ctx']['minutes'] == 45)
     rows = page.evaluate("""() => {
       const tab = plugin.settingTabs[0];
@@ -236,7 +236,7 @@ def section_settings(page):
       tab.containerEl.remove();
       return out;
     }""")
-    check('settings tab: rows save cleaned values', saved == {'root': 'study', 'device': 'lap-top', 'minutes': 90, 'devTools': True}, json.dumps(saved))
+    check('settings tab: rows save cleaned values', saved == {'root': 'study', 'device': 'lap-top', 'minutes': 90, 'devTools': True, 'hub': ''}, json.dumps(saved))
 
 
 def section_library(page):

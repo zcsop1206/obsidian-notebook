@@ -13,10 +13,16 @@
  */
 import { ItemView, TFile, type WorkspaceLeaf } from 'obsidian';
 import type { StudyContext } from '../context';
+import { cleanHub, openFromHub } from '../hub/sync';
 import type { Pick, TodayPlan } from '../types';
 import { isPrivate, labelSegments, parseDayFile, toggleRow, type DayRow } from './plan-day';
 
 export const VIEW_TYPE_STUDY_TODAY = 'notebook-study-today';
+
+/** The hub frame's thin row's URL tail (S43): the page's notebook view of Today. */
+const HUB_PAGE = '/?in=notebook#today';
+/** A touch or scroll inside the panel this recently keeps the auto-switch to the hub page away. */
+const USE_MS = 30_000;
 
 const DAY = 864e5;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -58,6 +64,19 @@ export class TodayView extends ItemView {
   private cache: { path: string; text: string } | null = null;
   /** The "More (n)" fold's state, kept across re-renders while the panel is open. */
   private moreOpen = false;
+  /* S43: the Home center frame. `chosen` is the toggle button's explicit pick ('hub' shows the
+   * page, 'local' today's panel); null = follow the link's state. The frame element is built once
+   * per hub address and only hidden or shown, never re-created, so renders and syncs never reload
+   * it. */
+  private chosen: 'hub' | 'local' | null = null;
+  private shown: 'hub' | 'local' = 'local';
+  private lastUse = 0;
+  private hubUrl = '';
+  private hubOrigin = '';
+  private bar: HTMLElement | null = null;
+  private barBtn: HTMLButtonElement | null = null;
+  private hubWrap: HTMLElement | null = null;
+  private hubFrame: HTMLIFrameElement | null = null;
 
   constructor(leaf: WorkspaceLeaf, private ctx: StudyContext) {
     super(leaf);
@@ -76,6 +95,9 @@ export class TodayView extends ItemView {
   async onOpen(): Promise<void> {
     this.live = true;
     this.off = this.ctx.onChange(() => this.render());
+    window.addEventListener('message', this.onMsg);
+    this.contentEl.addEventListener('pointerdown', this.onUse, true);
+    this.contentEl.addEventListener('scroll', this.onUse, true);
     this.render();
   }
 
@@ -86,7 +108,56 @@ export class TodayView extends ItemView {
     this.cache = null;
     this.off?.();
     this.off = null;
+    window.removeEventListener('message', this.onMsg);
+    this.contentEl.removeEventListener('pointerdown', this.onUse, true);
+    this.contentEl.removeEventListener('scroll', this.onUse, true);
+    this.dropHub();
+    this.chosen = null;
+    this.shown = 'local';
+    this.lastUse = 0;
     this.contentEl.empty();
+  }
+
+  /** Using the panel (a touch or a scroll) shields it from the auto-switch for USE_MS (S43). */
+  private onUse = (): void => {
+    this.lastUse = Date.now();
+  };
+
+  /** Messages the Home center's frame posts: only from that frame, only from the hub's origin. */
+  private onMsg = (e: MessageEvent): void => {
+    if (!this.hubFrame || e.source !== this.hubFrame.contentWindow || e.origin !== this.hubOrigin) return;
+    void openFromHub(this.ctx.content(), this.ctx.ui, e.data).catch(err => console.error('[study today] hub message', err));
+  };
+
+  /** Removes the hub row and frame (a new address or the panel closing). */
+  private dropHub(): void {
+    this.bar?.remove();
+    this.hubWrap?.remove();
+    this.bar = this.barBtn = this.hubWrap = this.hubFrame = null;
+    this.hubUrl = this.hubOrigin = '';
+  }
+
+  /** Builds the thin row and the frame once per hub address; keeps them across renders. */
+  private ensureHubDom(hub: string): void {
+    if (this.bar && this.hubWrap && this.hubUrl === hub) return;
+    this.dropHub();
+    this.hubUrl = hub;
+    try {
+      this.hubOrigin = new URL(hub).origin;
+    } catch {
+      this.hubOrigin = '';
+    }
+    const el = this.contentEl;
+    this.bar = el.createDiv({ cls: 'nb-sp-hubbar' });
+    this.barBtn = this.bar.createEl('button', { cls: 'nb-sp-hubbtn' });
+    this.barBtn.addEventListener('click', () => {
+      this.chosen = this.shown === 'hub' ? 'local' : 'hub';
+      this.lastUse = Date.now();
+      this.render();
+    });
+    this.hubWrap = el.createDiv({ cls: 'nb-sp-hubwrap' });
+    this.hubFrame = this.hubWrap.createEl('iframe', { cls: 'nb-sp-hubframe' });
+    this.hubFrame.src = `${hub}${HUB_PAGE}`;
   }
 
   private call<T>(fn: () => T, fallback: T): T {
@@ -105,14 +176,56 @@ export class TodayView extends ItemView {
   /**
    * Rebuilds the panel. `.nb-sp` is the panel's scroller and a render replaces it, so the old
    * scroll position is carried over: a tick or a sync must not send Today back to the top.
+   *
+   * S43: with a hub address set and the last sync a success, the panel shows the Home center's
+   * page in a full-height frame under a thin row whose button ("Notebook's own Today" /
+   * "Home center's Today") switches between the two. With the hub away, the panel is exactly
+   * today's with one line on top. A sync that succeeds switches the panel to the page by itself,
+   * unless the panel was touched or scrolled in the last 30 seconds or the button chose the
+   * notebook's own. The frame element itself is never re-created by a render.
    */
   render(): void {
     const gen = ++this.gen;
     const el = this.contentEl;
+    const hub = cleanHub(this.ctx.settings().hub || '');
+    if (!hub) {
+      el.classList.remove('nb-sp-hubmode');
+      this.dropHub();
+      const prev = el.querySelector<HTMLElement>(':scope > .nb-sp');
+      const keep = { inner: prev?.scrollTop ?? 0, outer: el.scrollTop };
+      el.empty();
+      const root = el.createDiv({ cls: 'nb-sp nb-sp-today' });
+      this.draw(root, gen);
+      if (keep.outer) el.scrollTop = keep.outer;
+      if (keep.inner) root.scrollTop = keep.inner;
+      this.shown = 'local';
+      return;
+    }
+    el.classList.add('nb-sp-hubmode');
+    const online = !!(this.ctx.hub && this.ctx.hub.online);
+    const used = Date.now() - this.lastUse < USE_MS;
+    // A touch or scroll on the local panel in the last 30 s holds off the auto-switch to the page;
+    // once the page is up, it does not knock it back.
+    const showHub = this.chosen ? this.chosen === 'hub' && online : online && !(this.shown === 'local' && used);
+    this.shown = showHub ? 'hub' : 'local';
+    this.ensureHubDom(hub);
     const prev = el.querySelector<HTMLElement>(':scope > .nb-sp');
     const keep = { inner: prev?.scrollTop ?? 0, outer: el.scrollTop };
-    el.empty();
+    prev?.remove();
+    this.bar!.style.display = online ? '' : 'none';
+    this.hubWrap!.style.display = showHub ? '' : 'none';
+    this.barBtn!.textContent = showHub ? "Notebook's own Today" : "Home center's Today";
+    if (showHub) {
+      el.appendChild(this.bar!);
+      el.appendChild(this.hubWrap!);
+      return;
+    }
     const root = el.createDiv({ cls: 'nb-sp nb-sp-today' });
+    el.insertBefore(this.bar!, root);
+    el.insertBefore(this.hubWrap!, root);
+    if (!online) {
+      root.createDiv({ cls: 'nb-sp-hubnote', text: "Laptop not reachable. This is the notebook's own plan." });
+    }
     this.draw(root, gen);
     if (keep.outer) el.scrollTop = keep.outer;
     if (keep.inner) root.scrollTop = keep.inner;

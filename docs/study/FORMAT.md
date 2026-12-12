@@ -21,6 +21,10 @@ study/                      the study root (a plugin setting; in the portfolio v
   figures/<doc-id>--<slug>.svg  figures, embedded by bare file name (Figures, below)
   log/<device>.jsonl        event logs, written only by the plugin (see SPEC.md)
   ink/<doc-id>.<device>.json  ink sidecars, one per device, written only by the plugin (see SPEC.md)
+  private/<id>.md           a private doc: reaches other devices through the Home center only,
+                            never the vault's own sync (SPEC.md, Home center)
+  private/log/<device>.jsonl  a private doc's events, plus the hub's copy of every device's events
+  private/ink/<doc-id>.<device>.json  a private doc's ink
 ```
 
 A doc's id is its file name without `.md`. Ids are unique across the whole study root: lowercase letters, digits and hyphens, starting with a letter.

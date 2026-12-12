@@ -14,12 +14,16 @@ export interface StudySettings {
   minutes: number;
   /** Shows the simulated clock and the demo buttons (development only). */
   devTools: boolean;
+  /** The Home center's address (S43); blank: the notebook works on its own. */
+  hub: string;
 }
 
-export const DEFAULT_STUDY_SETTINGS: StudySettings = { root: 'study', device: '', minutes: 60, devTools: false };
+export const DEFAULT_STUDY_SETTINGS: StudySettings = { root: 'study', device: '', minutes: 60, devTools: false, hub: '' };
 
-/** What a caller passes to `log`: an event without the fields the store fills in. */
-export type NewEvent = StudyEvent extends infer E ? (E extends StudyEvent ? Omit<E, 'v' | 'id' | 't' | 'dev'> : never) : never;
+/** What a caller passes to `log`: an event without the fields the store fills in. Array fields are
+ * readonly in the input so a caller may pass a frozen `as const` event; the stored copy is full. */
+type RelaxedArrays<T> = { [K in keyof T]: T[K] extends readonly (infer U)[] ? readonly U[] : T[K] };
+export type NewEvent = StudyEvent extends infer E ? (E extends StudyEvent ? RelaxedArrays<Omit<E, 'v' | 'id' | 't' | 'dev'>> : never) : never;
 
 /**
  * Ways to open things, filled in by the modules that own them at register time (view: docs and
@@ -36,6 +40,14 @@ export interface StudyUi {
   toast(message: string, ms?: number): void;
 }
 
+/** What the Home center link exposes to the panels (hub/sync.ts HubSync; S43). */
+export interface HubLink {
+  /** True after the last sync with the Home center succeeded. */
+  readonly online: boolean;
+  /** Runs one sync now; resolves false when there is no hub address or it cannot be reached. */
+  sync(): Promise<boolean>;
+}
+
 export interface StudyContext {
   app: App;
   plugin: Plugin;
@@ -49,6 +61,11 @@ export interface StudyContext {
   /** Append to this device's log; resolves once written. */
   log(e: NewEvent): Promise<StudyEvent>;
   engine(): Engine;
-  /** Called after the content index or the event list changes. Returns an unsubscribe. */
-  onChange(fn: (what: 'content' | 'events') => void): () => void;
+  /** The Home center link (S43); null until the hub module registers. */
+  hub: HubLink | null;
+  /**
+   * Called after the content index or the event list changes, or a Home center sync settled
+   * ('hub'). Returns an unsubscribe.
+   */
+  onChange(fn: (what: 'content' | 'events' | 'hub') => void): () => void;
 }

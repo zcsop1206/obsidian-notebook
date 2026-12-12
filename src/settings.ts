@@ -8,6 +8,7 @@ import { DEFAULT_PRESETS, DEFAULT_TOOL_STATE, parsePresets, parseToolState, type
 import { canonicalName, isCustomName, templateRegistry } from './ink/templates';
 import { DEFAULT_STUDY_SETTINGS, type StudySettings } from './study/context';
 import { cleanDevice, cleanRoot, MINUTES_MAX, MINUTES_MIN, parseStudySettings } from './study/view/settings';
+import { cleanHub } from './study/hub/sync';
 
 export interface NotebookSettings {
   /** Paper size of new ink notes. */
@@ -152,6 +153,19 @@ export class NotebookSettingTab extends PluginSettingTab {
           if (!value.trim() || !Number.isFinite(n)) return;
           s.study.minutes = parseStudySettings({ minutes: n }).minutes;
           await this.plugin.saveSettings();
+        }));
+    new Setting(containerEl)
+      .setName('Home center')
+      .setDesc('The address of your Home center. Today then shows the same page as your laptop, and packs and marks travel straight between them. Blank: the notebook works on its own.')
+      .setClass('nb-study-setting-hub')
+      .addText(t => t
+        .setPlaceholder('https://…')
+        .setValue(s.study.hub)
+        .onChange(async value => {
+          s.study.hub = cleanHub(value);
+          await this.plugin.saveSettings();
+          const study = (this.plugin as unknown as { study?: { hub?: { sync(): Promise<boolean> } | null } }).study;
+          void study?.hub?.sync();
         }));
     new Setting(containerEl)
       .setName('Developer tools')

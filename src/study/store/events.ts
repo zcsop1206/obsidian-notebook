@@ -5,6 +5,9 @@
  * id and sorts by time then id; it appends to this device's log (rotating past 5 MB) and reloads,
  * debounced, when a log under the root changes (another device's log arriving by sync).
  *
+ * S43: events about docs under `<root>/private/` are appended to `<root>/private/log/` instead of
+ * `<root>/log/` (see `isPrivate`, given at construction); the store reads and watches both folders.
+ *
  * Only `import type` from obsidian, so the unit tests can run it against a fake adapter.
  */
 import type { App, EventRef, TAbstractFile } from 'obsidian';
@@ -83,16 +86,27 @@ export class EventStore {
   /** Events appended in this session: kept even if a reload races their write. */
   private own: StudyEvent[] = [];
   private queue: Promise<unknown> = Promise.resolve();
-  private current: { dev: string; n: number; path: string; bytes: number } | null = null;
+  private current: { dev: string; dir: string; n: number; path: string; bytes: number } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loadedOnce = false;
   /** Lines appended in this session and not yet on disk, oldest first: retried on the next append or reload. */
-  private unwritten: { dev: string; line: string; id: string }[] = [];
+  private unwritten: { dev: string; priv: boolean; line: string; id: string }[] = [];
   /** Reload generation: only the latest reload sets the event list. */
   private gen = 0;
   private latest: Promise<StudyEvent[]> | null = null;
 
-  constructor(private app: App, private root: () => string, private device: () => string, private changed: () => void) {}
+  /**
+   * `isPrivate` (S43) decides, at append time, whether an event belongs to a doc under
+   * `<root>/private/`: private events go to `<root>/private/log/`, never to `<root>/log/`. Without
+   * it every event is public. A predicate that throws counts the event as private.
+   */
+  constructor(
+    private app: App,
+    private root: () => string,
+    private device: () => string,
+    private changed: () => void,
+    private isPrivate?: (e: StudyEvent) => boolean,
+  ) {}
 
   /** Every event from every device's log, sorted by time then id. */
   all(): StudyEvent[] {
@@ -107,6 +121,12 @@ export class EventStore {
   logDir(): string {
     const r = this.root().replace(/^\/+|\/+$/g, '');
     return r ? `${r}/log` : 'log';
+  }
+
+  /** The log folder private docs' events go to (S43): `<root>/private/log`. */
+  privateLogDir(): string {
+    const r = this.root().replace(/^\/+|\/+$/g, '');
+    return r ? `${r}/private/log` : 'private/log';
   }
 
   /** Events appended in this session that are not on disk yet (a failed write waits for a retry). */
@@ -144,25 +164,28 @@ export class EventStore {
 
   private async readAll(): Promise<{ lists: StudyEvent[][]; skipped: number }> {
     const a = this.app.vault.adapter;
-    const dir = this.logDir();
     const lists: StudyEvent[][] = [];
     let skipped = 0;
-    try {
-      if (await a.exists(dir)) {
-        const listed = await a.list(dir);
-        const files = listed.files.map(f => (f.includes('/') ? f : `${dir}/${f}`)).filter(f => f.endsWith('.jsonl')).sort();
-        for (const f of files) {
-          try {
-            const r = parseLog(await a.read(f));
-            lists.push(r.events);
-            skipped += r.skipped;
-          } catch (err) {
-            console.error('[study] cannot read', f, err);
+    // Both log folders: public first, then <root>/private/log (S43), which holds the private
+    // docs' logs and the hub's copy of the other devices' events.
+    for (const dir of [this.logDir(), this.privateLogDir()]) {
+      try {
+        if (await a.exists(dir)) {
+          const listed = await a.list(dir);
+          const files = listed.files.map(f => (f.includes('/') ? f : `${dir}/${f}`)).filter(f => f.endsWith('.jsonl')).sort();
+          for (const f of files) {
+            try {
+              const r = parseLog(await a.read(f));
+              lists.push(r.events);
+              skipped += r.skipped;
+            } catch (err) {
+              console.error('[study] cannot read', f, err);
+            }
           }
         }
+      } catch (err) {
+        console.error('[study] cannot list', dir, err);
       }
-    } catch (err) {
-      console.error('[study] cannot list', dir, err);
     }
     return { lists, skipped };
   }
@@ -177,8 +200,17 @@ export class EventStore {
     if (!last || Date.parse(last.t) <= now.getTime()) this.events = [...this.events, full];
     else this.events = mergeEvents([this.events, [full]]);
     this.changed();
-    this.unwritten.push({ dev, line: JSON.stringify(full) + '\n', id: full.id });
+    this.unwritten.push({ dev, priv: this.privOf(full), line: JSON.stringify(full) + '\n', id: full.id });
     return this.flush().then(() => full);
+  }
+
+  /** Whether an event's log line is filed in the private log (the predicate's answer, private on a throw). */
+  private privOf(e: StudyEvent): boolean {
+    try {
+      return this.isPrivate ? !!this.isPrivate(e) : false;
+    } catch {
+      return true;
+    }
   }
 
   /**
@@ -190,7 +222,7 @@ export class EventStore {
     const p = this.queue.then(async () => {
       while (this.unwritten.length) {
         const u = this.unwritten[0];
-        await this.write(u.dev, u.line);
+        await this.write(u.dev, u.priv, u.line);
         if (this.unwritten[0] === u) this.unwritten.shift();
       }
     });
@@ -207,8 +239,8 @@ export class EventStore {
     }
   }
 
-  private part(dev: string, n: number): string {
-    return `${this.logDir()}/${n <= 1 ? dev : `${dev}-${n}`}.jsonl`;
+  private part(dev: string, n: number, dir: string): string {
+    return `${dir}/${n <= 1 ? dev : `${dev}-${n}`}.jsonl`;
   }
 
   private async sizeOf(path: string): Promise<number> {
@@ -221,44 +253,46 @@ export class EventStore {
     return utf8Bytes(await a.read(path));
   }
 
-  /** This device's current log part: the highest that exists, or the next one once it is past 5 MB. */
-  private async target(dev: string): Promise<string> {
+  /** This device's current log part in `dir`: the highest that exists, or the next one once it is past 5 MB. */
+  private async target(dev: string, dir: string): Promise<string> {
     const a = this.app.vault.adapter;
-    if (!this.current || this.current.dev !== dev) {
+    if (!this.current || this.current.dev !== dev || this.current.dir !== dir) {
       const re = new RegExp(`^${dev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:-(\\d+))?\\.jsonl$`);
       let n = 1;
       try {
-        for (const f of (await a.list(this.logDir())).files) {
+        for (const f of (await a.list(dir)).files) {
           const m = re.exec(f.slice(f.lastIndexOf('/') + 1));
           if (m) n = Math.max(n, m[1] ? Number(m[1]) : 1);
         }
       } catch { /* a new folder: part 1 */ }
-      const path = this.part(dev, n);
-      this.current = { dev, n, path, bytes: await this.sizeOf(path) };
+      const path = this.part(dev, n, dir);
+      this.current = { dev, dir, n, path, bytes: await this.sizeOf(path) };
     }
     if (this.current.bytes >= ROTATE_BYTES) {
       const n = this.current.n + 1;
-      this.current = { dev, n, path: this.part(dev, n), bytes: 0 };
+      this.current = { dev, dir, n, path: this.part(dev, n, dir), bytes: 0 };
     }
     return this.current.path;
   }
 
-  private async write(dev: string, line: string): Promise<void> {
+  private async write(dev: string, priv: boolean, line: string): Promise<void> {
     const a = this.app.vault.adapter;
-    await this.ensureDir(this.logDir());
-    const path = await this.target(dev);
+    const dir = priv ? this.privateLogDir() : this.logDir();
+    await this.ensureDir(dir);
+    const path = await this.target(dev, dir);
     if (!(await a.exists(path))) await a.write(path, line);
     else if (typeof (a as { append?: unknown }).append === 'function') await a.append(path, line);
     else await a.write(path, (await a.read(path)) + line); // Obsidian before 1.12.3
     if (this.current && this.current.path === path) this.current.bytes += utf8Bytes(line);
   }
 
-  /** Vault listeners: reload (debounced 300 ms) when a log under the root changes; also the first load. Returns the cleanup for plugin.register. */
+  /** Vault listeners: reload (debounced 300 ms) when a log under either log folder changes; also the first load. Returns the cleanup for plugin.register. */
   watch(): () => void {
     const v = this.app.vault;
     const refs: EventRef[] = [];
     const touch = (path: string) => {
-      if (!path.startsWith(this.logDir() + '/') || !path.endsWith('.jsonl')) return;
+      if (!path.endsWith('.jsonl')) return;
+      if (!path.startsWith(this.logDir() + '/') && !path.startsWith(this.privateLogDir() + '/')) return;
       if (this.timer !== null) clearTimeout(this.timer);
       this.timer = setTimeout(() => { this.timer = null; void this.reload(); }, RELOAD_DEBOUNCE_MS);
     };
