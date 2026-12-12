@@ -75,6 +75,7 @@ export class TodayView extends ItemView {
   private hubOrigin = '';
   private bar: HTMLElement | null = null;
   private barBtn: HTMLButtonElement | null = null;
+  private barNote: HTMLElement | null = null;
   private hubWrap: HTMLElement | null = null;
   private hubFrame: HTMLIFrameElement | null = null;
 
@@ -133,7 +134,7 @@ export class TodayView extends ItemView {
   private dropHub(): void {
     this.bar?.remove();
     this.hubWrap?.remove();
-    this.bar = this.barBtn = this.hubWrap = this.hubFrame = null;
+    this.bar = this.barBtn = this.barNote = this.hubWrap = this.hubFrame = null;
     this.hubUrl = this.hubOrigin = '';
   }
 
@@ -155,9 +156,9 @@ export class TodayView extends ItemView {
       this.lastUse = Date.now();
       this.render();
     });
+    this.barNote = this.bar.createSpan({ cls: 'nb-sp-hubstate' });
     this.hubWrap = el.createDiv({ cls: 'nb-sp-hubwrap' });
     this.hubFrame = this.hubWrap.createEl('iframe', { cls: 'nb-sp-hubframe' });
-    this.hubFrame.src = `${hub}${HUB_PAGE}`;
   }
 
   private call<T>(fn: () => T, fallback: T): T {
@@ -206,23 +207,25 @@ export class TodayView extends ItemView {
     const used = Date.now() - this.lastUse < USE_MS;
     // A touch or scroll on the local panel in the last 30 s holds off the auto-switch to the page;
     // once the page is up, it does not knock it back.
-    const showHub = this.chosen ? this.chosen === 'hub' && online : online && !(this.shown === 'local' && used);
-    this.shown = showHub ? 'hub' : 'local';
+    // A page that is already up stays up when the laptop drops away: it keeps its own work until the
+    // laptop is back, and a round must not vanish because one sync failed.
     this.ensureHubDom(hub);
+    const up = this.shown === 'hub' && !!this.hubFrame?.src;
+    const showHub = this.chosen === 'local' ? false : up || (online && (this.chosen === 'hub' || !used));
+    this.shown = showHub ? 'hub' : 'local';
+    // Loaded on the first success, not before: a page asked for while the laptop is away is an error page.
+    if (showHub && !this.hubFrame!.src) this.hubFrame!.src = `${hub}${HUB_PAGE}`;
     const prev = el.querySelector<HTMLElement>(':scope > .nb-sp');
     const keep = { inner: prev?.scrollTop ?? 0, outer: el.scrollTop };
     prev?.remove();
-    this.bar!.style.display = online ? '' : 'none';
+    this.bar!.style.display = online || showHub ? '' : 'none';
+    this.barNote!.textContent = showHub && !online ? 'Laptop not reachable. This page keeps your work until it is back.' : '';
     this.hubWrap!.style.display = showHub ? '' : 'none';
     this.barBtn!.textContent = showHub ? "Notebook's own Today" : "Home center's Today";
     if (showHub) {
-      el.appendChild(this.bar!);
-      el.appendChild(this.hubWrap!);
       return;
     }
     const root = el.createDiv({ cls: 'nb-sp nb-sp-today' });
-    el.insertBefore(this.bar!, root);
-    el.insertBefore(this.hubWrap!, root);
     if (!online) {
       root.createDiv({ cls: 'nb-sp-hubnote', text: "Laptop not reachable. This is the notebook's own plan." });
     }

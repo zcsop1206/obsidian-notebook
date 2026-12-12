@@ -101,3 +101,18 @@ first use:
 4. Write in a private doc's margins and settle a private problem: `private/ink/` and
    `private/log/` grow; `log/` and `ink/` do not.
 5. Dark mode: the thin row and frame read correctly.
+
+## 2026-12-12 · review · fixes
+
+Found in review and covered by the new `test/run_study_hub_test.py` (the built plugin against a stand-in server):
+
+- A render re-appended the frame, which reloads an iframe: a round in progress was lost on every event. The
+  row and frame now stay where they were made. Trace 8 above was wrong.
+- One failed sync hid the page in the middle of a round. A page that is up now stays up, with a line saying so.
+- The frame was loaded even when the hub was away, so it came back as an error page. It loads on the first success.
+- The address was saved and synced on every key, which would have sent study events to half-typed addresses. It is
+  taken when the box is left.
+- Packs are written through the vault, so the content loader hears about them at once.
+
+Known and older than this ticket: the unit test "append creates the folders and the file" fails now and then, when
+two events get the same millisecond and their random ids sort the other way round.

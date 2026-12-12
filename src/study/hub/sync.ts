@@ -300,10 +300,27 @@ export class HubSync {
         } catch { /* unreadable: write it */ }
         if (cur === f.text) continue;
         await this.ensureDir(this.privDir());
-        await a.write(p, f.text);
+        await this.writeDoc(p, f.text);
       }
     }
     if (typeof o.rev === 'string') this.rev = o.rev;
+  }
+
+  /**
+   * A pack goes in through the vault, which tells the content loader at once; the adapter alone
+   * may not (always the case in the tests, possibly on a tablet). The adapter is the fallback.
+   */
+  private async writeDoc(path: string, text: string): Promise<void> {
+    const v = this.app.vault;
+    try {
+      if (typeof v.getFileByPath === 'function' && typeof v.create === 'function') {
+        const file = v.getFileByPath(path);
+        if (file) await v.modify(file, text);
+        else await v.create(path, text);
+        return;
+      }
+    } catch { /* the vault does not know the folder yet: write it directly */ }
+    await this.adapter().write(path, text);
   }
 
   private async ensureDir(dir: string): Promise<void> {

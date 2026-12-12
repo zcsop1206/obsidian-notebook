@@ -143,10 +143,12 @@ once; a failure is silent apart from `online` turning false.
 
 **Today.** With the link up, the Today panel shows `<hub>/?in=notebook#today` in a full-height
 frame under a thin row whose button ("Notebook's own Today" / "Home center's Today") switches
-between the two; with the hub away it is the notebook's own Today with "Laptop not reachable. This
-is the notebook's own plan." on top. It switches to the page by itself when a sync next succeeds,
-but never while the panel was touched or scrolled in the last 30 s, and the frame is never reloaded
-by a render, a sync, or an event. Messages the frame posts (`{homecenter:1, open:...}`) are honoured
+between the two. With the hub away when Today opens, it is the notebook's own Today with "Laptop not
+reachable. This is the notebook's own plan." on top, and it switches to the page by itself when a
+sync next succeeds, but never while the panel was touched or scrolled in the last 30 s. A page that
+is already up stays up when the hub drops away (it keeps its own work until the hub is back). The
+frame is loaded on the first success and never reloaded or moved by a render, a sync, or an event:
+moving an iframe in the document reloads it. Messages the frame posts (`{homecenter:1, open:...}`) are honoured
 only from that frame at the hub's origin and open through `ctx.ui` in a tab, so Today stays put.
 
 ## Testing
