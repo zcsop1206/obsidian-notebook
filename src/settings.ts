@@ -8,6 +8,7 @@ import { DEFAULT_PRESETS, DEFAULT_TOOL_STATE, parsePresets, parseToolState, type
 import { canonicalName, isCustomName, templateRegistry } from './ink/templates';
 import { DEFAULT_STUDY_SETTINGS, type StudySettings } from './study/context';
 import { cleanDevice, cleanRoot, MINUTES_MAX, MINUTES_MIN, parseStudySettings } from './study/view/settings';
+import { cleanHub } from './study/hub/sync';
 
 export interface NotebookSettings {
   /** Paper size of new ink notes. */
@@ -153,6 +154,21 @@ export class NotebookSettingTab extends PluginSettingTab {
           s.study.minutes = parseStudySettings({ minutes: n }).minutes;
           await this.plugin.saveSettings();
         }));
+    new Setting(containerEl)
+      .setName('Home center')
+      .setDesc('The address of your Home center. Today then shows the same page as your laptop, and packs and marks travel straight between them. Blank: the notebook works on its own.')
+      .setClass('nb-study-setting-hub')
+      .addText(t => {
+        t.setPlaceholder('https://…').setValue(s.study.hub);
+        // Taken when he leaves the box, not per key: study events must never go to a half-typed address.
+        t.inputEl.addEventListener('change', () => void (async () => {
+          s.study.hub = cleanHub(t.getValue());
+          t.setValue(s.study.hub);
+          await this.plugin.saveSettings();
+          const study = (this.plugin as unknown as { study?: { hub?: { sync(): Promise<boolean> } | null } }).study;
+          void study?.hub?.sync();
+        })());
+      });
     new Setting(containerEl)
       .setName('Developer tools')
       .setDesc('Shows the simulated clock and the demo buttons in study mode. For development only.')

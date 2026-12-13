@@ -38,6 +38,14 @@ Obsidian rewrites links when files move, and by default it shortens them to the 
 
 If you installed the earlier **Notebook spike**, remove it under Community plugins. The plugin id changed from `notebook-spike` to `notebook`, so BRAT installs Notebook as a separate plugin rather than updating the spike.
 
+## Study mode
+
+Study mode (see `docs/study/SPEC.md`) adds the **Home center** setting: the address of the Home
+center page a laptop serves on the private network. Set it, and Today shows the same page as the
+laptop while packs and marks travel straight between the two; leave it blank and the notebook works
+on its own. A doc under `<study root>/private/` stays off the vault's own sync — its events and ink
+live under `private/log/` and `private/ink/` and reach the Home center through its sync instead.
+
 ## Development
 
 Needs Node 22 (npm), and for the tests Python 3 with [Playwright](https://playwright.dev/python/) and its Chromium (`pip install playwright`, then `python -m playwright install chromium`).

@@ -121,6 +121,36 @@ As the demo's block-fog.js, block-drill.js, block-problem.js and block-kata.js, 
   - `--figures` lists the images under the study root that no doc embeds.
 - `/teach` v2 (a Claude Code skill in the portfolio repo): for each pending request, rewrite the passage (or rebuild the basic from its prerequisites), keep every anchor, bump `build:`, add a line to the doc's `## Changes`. It never writes in `log/` or `ink/`.
 
+## Home center (S43)
+
+The Home center is a page the laptop serves on the private network. It runs this repository's own
+engine, so the laptop's page and the notebook show the same Today from the same event log. Its
+address is the `hub` setting (https; http only to this computer), blank by default.
+
+**What goes where.** A doc under `<root>/private/` is private: it must never leave through the
+vault's own sync target, so that sync plugin (a vault setting, not this code) must ignore
+`private/`. Its events go to `<root>/private/log/<device>.jsonl` and its ink to
+`<root>/private/ink/`, never to `<root>/log/` or `<root>/ink/`; an event whose item is in no known
+doc is treated as private. Public docs write exactly the same bytes as before.
+
+**The sync.** With `hub` set, the plugin sends this device's unacknowledged events
+(`POST /api/study/events`, `{dev, events}`), reads the other devices' (`GET /api/study/events` →
+`{events, skipped}`) into `<root>/private/log/hub.jsonl` deduped by id, and writes the hub's
+`private/<name>.md` files (`GET /api/study/files?rev=<rev>` → `{rev, same:true}` or
+`{rev, files:[{path, text, private}]}`) only when the text changed. It syncs at start, every minute
+while the app is visible, when it becomes visible, and 2 s after an event is logged — never two at
+once; a failure is silent apart from `online` turning false.
+
+**Today.** With the link up, the Today panel shows `<hub>/?in=notebook#today` in a full-height
+frame under a thin row whose button ("Notebook's own Today" / "Home center's Today") switches
+between the two. With the hub away when Today opens, it is the notebook's own Today with "Laptop not
+reachable. This is the notebook's own plan." on top, and it switches to the page by itself when a
+sync next succeeds, but never while the panel was touched or scrolled in the last 30 s. A page that
+is already up stays up when the hub drops away (it keeps its own work until the hub is back). The
+frame is loaded on the first success and never reloaded or moved by a render, a sync, or an event:
+moving an iframe in the document reloads it. Messages the frame posts (`{homecenter:1, open:...}`) are honoured
+only from that frame at the hub's origin and open through `ctx.ui` in a tab, so Today stays put.
+
 ## Testing
 
 - Unit tests (`test/unit/study-*.test.ts`, node:test, run by `npm run test:unit`): parser (done), engine (ported from the demo's 81), event store against a fake adapter, interpreter and vectors, triage flows.

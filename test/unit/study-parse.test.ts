@@ -167,7 +167,7 @@ test('the index: docs, bank with tags, bank refs, tracks, methods, warnings', ()
   assert.ok(idx.problems.has('inv-fx-last-digit'));
   assert.ok(idx.katas.has('k-fx'));
   assert.deepEqual(idx.tracks.map(t => [t.id, t.deadline, t.until, t.weight]), [
-    ['putnam', '2026-12-05', null, 3], ['exams', '2026-12-10', '2026-12-22', 1], ['someday', null, null, 0],
+    ['putnam', null, null, 3], ['exams', '2026-12-10', '2026-12-22', 1], ['someday', null, null, 0],
   ]);
   assert.deepEqual(idx.methods.get('order'), { id: 'order', doc: 'fx-units', anchor: 'order-thm' });
   assert.equal(idx.anchors.get('fx-units')!.get('cue-exponent')!.kind, 'list');

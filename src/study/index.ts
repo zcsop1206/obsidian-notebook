@@ -12,10 +12,12 @@ import { createEngine } from './engine';
 import { register as registerView } from './view/register';
 import { register as registerBlocks } from './blocks/register';
 import { register as registerPanels } from './panels/register';
+import { isPrivateEvent } from './hub/sync';
+import { register as registerHub } from './hub/register';
 
 export function registerStudy(plugin: Plugin): StudyContext {
-  const listeners = new Set<(what: 'content' | 'events') => void>();
-  const emit = (what: 'content' | 'events') => { for (const fn of listeners) { try { fn(what); } catch (e) { console.error('[study]', e); } } };
+  const listeners = new Set<(what: 'content' | 'events' | 'hub') => void>();
+  const emit = (what: 'content' | 'events' | 'hub') => { for (const fn of listeners) { try { fn(what); } catch (e) { console.error('[study]', e); } } };
   // Each device needs its own log and ink files, so an unset device name comes from the platform.
   const platformDevice = Platform.isMobile ? (Platform.isTablet ? 'ipad' : 'phone') : 'desktop';
   const settings = (): StudySettings => {
@@ -35,7 +37,9 @@ export function registerStudy(plugin: Plugin): StudyContext {
     toast: (message: string, ms?: number) => { new Notice(message, ms); },
   };
   const loader = new ContentLoader(plugin.app, () => settings().root, () => { engine.update(loader.index(), store.all()); emit('content'); });
-  const store = new EventStore(plugin.app, () => settings().root, () => settings().device, () => { engine.update(loader.index(), store.all()); emit('events'); });
+  const store = new EventStore(plugin.app, () => settings().root, () => settings().device, () => { engine.update(loader.index(), store.all()); emit('events'); },
+    // S43: private docs' events file under <root>/private/log/, never the synced one.
+    e => isPrivateEvent(loader.index(), settings().root, e));
   const engine: Engine = createEngine();
   const ctx: StudyContext = {
     app: plugin.app,
@@ -46,6 +50,7 @@ export function registerStudy(plugin: Plugin): StudyContext {
     events: (): StudyEvent[] => store.all(),
     log: (e: NewEvent) => store.append(e),
     engine: () => engine,
+    hub: null,
     onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
   };
   // Study mode must never take the ink editor down: each step is guarded on its own, so a module
@@ -58,5 +63,6 @@ export function registerStudy(plugin: Plugin): StudyContext {
   guard('the study view', () => registerView(ctx));
   guard('the blocks', () => registerBlocks(ctx));
   guard('Today and Map', () => registerPanels(ctx));
+  guard('the Home center link', () => registerHub(ctx, store, () => emit('hub')));
   return ctx;
 }

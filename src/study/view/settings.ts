@@ -3,6 +3,7 @@
  * the unit tests can run it; src/settings.ts calls it from parseSettings. Owned by S3.
  */
 import { DEFAULT_STUDY_SETTINGS, type StudySettings } from '../context';
+import { cleanHub } from '../hub/sync';
 
 export const MINUTES_MIN = 10;
 export const MINUTES_MAX = 600;
@@ -29,5 +30,6 @@ export function parseStudySettings(data: unknown): StudySettings {
     device,
     minutes,
     devTools: typeof d.devTools === 'boolean' ? d.devTools : DEFAULT_STUDY_SETTINGS.devTools,
+    hub: typeof d.hub === 'string' ? cleanHub(d.hub) : DEFAULT_STUDY_SETTINGS.hub,
   };
 }

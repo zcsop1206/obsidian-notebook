@@ -167,7 +167,7 @@ In headless Chromium, through `test/run_spike_test.py`:
 7. Send back `_spike/_results.md` and the `_log.md` files (pasted text or screenshots), plus a subjective comparison of pen feel against Notability.
 8. Pen (#5), side by side with Notability, uniform pen first: write a paragraph at normal speed and fast, pressing lightly and hard; look for lag, dropped or broken strokes, and any width change with the uniform pen. Try the pressure pen. Drag the Pencil off a page's edge and in the gaps between pages (nothing should scroll); scroll with a finger; tap "Add page" and the toolbar with the Pencil. Then run "Toggle ink stats overlay" (or open the ink debug view) on a page with about 300 strokes and note the median handler time (should be under 4 ms).
 
-### Study mode (0.15.0 released 2026-11-17, 0.15.1 on 2026-11-20; fixes go to branch `study-mode`)
+### Study mode (0.15.0 released 2026-11-17, 0.15.1 on 2026-11-20, 0.16.0 on 2026-12-12; fixes go to branch `study-mode`)
 
 Spec `docs/study/SPEC.md`, file format `docs/study/FORMAT.md`, tickets and decisions log `docs/study/BOARD.md`, per-ticket threads `docs/study/threads/`. `src/main.ts` calls `registerStudy(this)` inside a try/catch, and `src/study/index.ts` registers each module under its own guard, so a study failure is logged (`[study] ...`) and never stops the ink editor.
 
@@ -178,7 +178,9 @@ Spec `docs/study/SPEC.md`, file format `docs/study/FORMAT.md`, tickets and decis
   - S15: figure and solution lint, examples' solutions folded in the view;
   - S42: Today shows the day file first.
 
-  **Rollback:** if 0.15.1 misbehaves on the iPad, pin 0.15.0 in BRAT. 11-26 and 11-27 are for a 0.15.2 hotfix only; no release from 2026-11-28 to 12-05. Adit's iPad checks: 0.15.0's at the end of SPEC.md, 0.15.1's in the S16 thread. The known open items are in BOARD.md's decisions log. S17 and S18 (Claude) are open. Every view-test runner starts its server through `test/serve.py` (exits 1 on a taken port); the gate is `npm run test:study`.
+  0.16.0 released 2026-12-12 from `main` on Adit's go-ahead, with S43: the `hub` setting joins study mode to the laptop's Home center page (SPEC.md, Home center). Blank, nothing changes.
+
+  **Rollback:** if 0.16.0 misbehaves on the iPad, clear the Home center setting first; if that is not enough, pin 0.15.1 in BRAT. Adit's iPad checks: 0.15.0's at the end of SPEC.md, 0.15.1's in the S16 thread, 0.16.0's in the S43 thread. The known open items are in BOARD.md's decisions log. S17 and S18 (Claude) are open. Every view-test runner starts its server through `test/serve.py` (exits 1 on a taken port); the gate is `npm run test:study`.
 
 ## Next steps
 
@@ -197,7 +199,7 @@ Spec `docs/study/SPEC.md`, file format `docs/study/FORMAT.md`, tickets and decis
 4. **Audio:** turn the spike recorder into a feature, shaped by what the iPad test shows about backgrounding: recording is foreground-only; a lock or app switch splits it into segments.
    - `meta.json` now records each segment's `startMs` and, when known, `audioEndMs`, so segments can be placed on one timeline.
    - Playing split segments as one recording is an open, low-priority issue: https://github.com/zcsop1206/obsidian-notebook/issues/1. Workaround: keep Obsidian in front while recording.
-5. **Study mode (0.15.1 released 2026-11-20; fixes on branch `study-mode`; see the Study mode section).** Linked study docs on the iPad: markdown with block-id anchors, proofs under fog, blank-page drills, problems that ask for a call first, design katas, a schedule toward deadlines, and anchored ink. The spec is `docs/study/SPEC.md`, the file format `docs/study/FORMAT.md`, the work split into tickets on `docs/study/BOARD.md` (built partly by Devin sessions, reviewed by Claude), and `docs/study/DEVIN.md` is how sessions are started. Code lives under `src/study/` (one `registerStudy(this)` line in main.ts); `lab/study-reader/` is the single-page demo it ports from (its kata reference designs and kata test are private and not in the repo). Freeze: no release 2026-11-28 to 12-05.
+5. **Study mode (0.16.0 released 2026-12-12; fixes on branch `study-mode`; see the Study mode section).** Linked study docs on the iPad: markdown with block-id anchors, proofs under fog, blank-page drills, problems that ask for a call first, design katas, a schedule toward deadlines, and anchored ink. The spec is `docs/study/SPEC.md`, the file format `docs/study/FORMAT.md`, the work split into tickets on `docs/study/BOARD.md` (built partly by Devin sessions, reviewed by Claude), and `docs/study/DEVIN.md` is how sessions are started. Code lives under `src/study/` (one `registerStudy(this)` line in main.ts); `lab/study-reader/` is the single-page demo it ports from (its kata reference designs and kata test are private and not in the repo). Freeze: no release 2026-11-28 to 12-05.
 6. **Later ideas:**
    - CI transcription of ink pages to searchable text and alt text.
    - Replaying stroke timestamps on the site.

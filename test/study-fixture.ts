@@ -201,7 +201,7 @@ export function makeCtx(opts: {
     content: () => idx,
     events: () => evts,
     log: async e => {
-      const full = { v: 1 as const, id: `ipad-t${(++n).toString(36)}`, t: new Date().toISOString(), dev: 'ipad', ...e };
+      const full = { v: 1 as const, id: `ipad-t${(++n).toString(36)}`, t: new Date().toISOString(), dev: 'ipad', ...e } as StudyEvent;
       evts.push(full);
       logged.push(full);
       mockEngine.noteEvent(full);
@@ -209,6 +209,7 @@ export function makeCtx(opts: {
       return full;
     },
     engine: () => mockEngine,
+    hub: null,
     onChange: fn => {
       listeners.push(fn);
       return () => {

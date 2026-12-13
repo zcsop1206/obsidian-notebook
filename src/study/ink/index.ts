@@ -90,13 +90,18 @@ function heightOf(opts?: InkSurfaceOptions): () => number {
   };
 }
 
-/** The doc's one store for this context (cached for the session). */
-function storeOf(ctx: StudyContext, sh: Shared, docId: string): DocInkStore {
+/**
+ * The doc's one store for this context (cached for the session). The doc's vault path decides the
+ * ink folder: a doc under `<root>/private/` files under `<root>/private/ink/` (S43); a doc the
+ * index does not know (the `problems` fallback, a doc not loaded yet) files under `<root>/ink/`.
+ */
+function storeOf(ctx: StudyContext, sh: Shared, docId: string, docPath?: string): DocInkStore {
   const { root, device } = ctx.settings();
   const key = `${root}\u0000${device}\u0000${docId}`;
   let st = sh.stores.get(key);
   if (!st) {
-    st = new DocInkStore(ctx.app.vault.adapter as unknown as InkAdapter, root, device, docId);
+    st = new DocInkStore(ctx.app.vault.adapter as unknown as InkAdapter, root, device, docId,
+      docPath ?? ctx.content().docs.get(docId)?.path);
     sh.stores.set(key, st);
   }
   return st;
@@ -119,7 +124,7 @@ export function createInkApi(ctx: StudyContext): InkApi {
   const sh = sharedOf(ctx);
   wire(ctx, sh);
 
-  const storeFor = (docId: string): DocInkStore => storeOf(ctx, sh, docId);
+  const storeFor = (docId: string, docPath?: string): DocInkStore => storeOf(ctx, sh, docId, docPath);
 
   const track = (c: InkCanvas) => { sh.canvases.add(c); return () => { sh.canvases.delete(c); }; };
 
@@ -129,12 +134,12 @@ export function createInkApi(ctx: StudyContext): InkApi {
 
   return {
     page(doc: StudyDoc, stack: HTMLElement, passageTop: (anchor: string) => number | null): PageInk {
-      const store = storeFor(doc.id);
+      const store = storeFor(doc.id, doc.path);
       return new PageInkImpl(doc, stack, passageTop, { ctx, store, layoutSurfaces, track, release: () => { void store.flush(); } });
     },
 
     surface(doc: StudyDoc, container: HTMLElement, key: string, opts?: InkSurfaceOptions): InkSurface {
-      const store = storeFor(doc.id);
+      const store = storeFor(doc.id, doc.path);
       const fns = new Set<(strokes: InkStroke[]) => void>();
       const mine = () => store.strokesOf(key);
       const ro = () => (typeof opts?.readOnly === 'function' ? !!opts.readOnly() : !!opts?.readOnly);
