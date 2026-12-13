@@ -116,3 +116,11 @@ Found in review and covered by the new `test/run_study_hub_test.py` (the built p
 
 Known and older than this ticket: the unit test "append creates the folders and the file" fails now and then, when
 two events get the same millisecond and their random ids sort the other way round.
+
+## 2026-12-12 · claude · released in 0.16.0
+
+Released on Adit's go-ahead. The gate (`npm run test:study`) passes on the release branch, and so does the
+content check on a real study folder. The iPad checks are the five above; nothing has been run on an iPad yet.
+
+Before setting the address: open the vault's sync plugin settings and see that its ignore list still has
+`private/`. Rollback: clear the Home center setting, or pin 0.15.1 in BRAT.
