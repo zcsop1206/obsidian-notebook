@@ -42,22 +42,35 @@ export interface InkFile {
 
 /* ------------------------------- paths ------------------------------- */
 
-export function inkFolder(root: string): string {
+/**
+ * True when `docPath` (a vault path) sits under the study root's `private/` folder (SPEC.md,
+ * Home center): a private doc's ink goes to `<root>/private/ink/`, never to `<root>/ink/`.
+ */
+export function isPrivateDocPath(root: string, docPath: string): boolean {
   const r = root.replace(/^\/+|\/+$/g, '');
-  return r ? `${r}/ink` : 'ink';
+  const p = docPath.replace(/^\/+|\/+$/g, '');
+  return p.startsWith((r ? `${r}/` : '') + 'private/');
 }
 
-export function inkPath(root: string, docId: string, device: string): string {
-  return `${inkFolder(root)}/${docId}.${device}.json`;
+/** The folder a doc's ink lives in: `<root>/private/ink` when `docPath` is private, else `<root>/ink`. */
+export function inkFolder(root: string, docPath?: string): string {
+  const r = root.replace(/^\/+|\/+$/g, '');
+  const folder = docPath !== undefined && isPrivateDocPath(root, docPath) ? 'private/ink' : 'ink';
+  return r ? `${r}/${folder}` : folder;
+}
+
+export function inkPath(root: string, docId: string, device: string, docPath?: string): string {
+  return `${inkFolder(root, docPath)}/${docId}.${device}.json`;
 }
 
 /**
  * The device of an ink file path for `docId`, or null when the path is not one of that doc's ink
  * files. The device is the part between the doc id and `.json` (doc ids may contain dots; device
- * names do not).
+ * names do not). `docPath` is the doc's vault path, so a private doc's file is matched under
+ * `private/ink/` (and only there).
  */
-export function deviceOf(path: string, root: string, docId: string): string | null {
-  const prefix = `${inkFolder(root)}/${docId}.`;
+export function deviceOf(path: string, root: string, docId: string, docPath?: string): string | null {
+  const prefix = `${inkFolder(root, docPath)}/${docId}.`;
   if (!path.startsWith(prefix) || !path.endsWith('.json')) return null;
   const dev = path.slice(prefix.length, -'.json'.length);
   return dev && !dev.includes('.') && !dev.includes('/') ? dev : null;

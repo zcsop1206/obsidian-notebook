@@ -3,7 +3,8 @@
 //   node scripts/study-scan.mjs <study root> [--since=YYYY-MM-DD] [--json] [--lint] [--figures]
 //
 // <study root> is the study folder in the vault (in the portfolio: content/study). The script reads
-// every log/*.jsonl and every doc under it, and reports:
+// every log/*.jsonl and private/log/*.jsonl (S43: private docs' events and the hub's log) and every
+// doc under it, and reports:
 //   - pending rebuild and rewrite requests (a request is answered once the doc's `build` is higher
 //     than the build it was made on), each with the passage's source and the attempt ink it had;
 //   - lost marks still in their scaffold (no request yet: the plugin's ration decides when);
@@ -51,7 +52,7 @@ export function readStudy(root) {
         if (name === 'ink' || name.startsWith('.')) continue;
         walk(full, r);
       } else if (name.endsWith('.md')) files.push({ path: `study/${r}`, text: readFileSync(full, 'utf8') });
-      else if (r.startsWith('log/') && name.endsWith('.jsonl')) logs.push({ file: r, text: readFileSync(full, 'utf8') });
+      else if ((r.startsWith('log/') || r.startsWith('private/log/')) && name.endsWith('.jsonl')) logs.push({ file: r, text: readFileSync(full, 'utf8') });
     }
   })(root, '');
   const events = [];

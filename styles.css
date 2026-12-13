@@ -1052,3 +1052,16 @@
 .nb-sp .nb-sp-more > summary::-webkit-details-marker { display: none; }
 .nb-sp .nb-sp-more > summary::before { content: '\25B8'; display: inline-block; width: 1.2em; color: var(--text-muted, #777); }
 .nb-sp .nb-sp-more[open] > summary::before { content: '\25BE'; }
+
+/* Today's Home center frame (S43): with a hub address set, Today shows the laptop's page in a
+   full-height frame under one thin row; the notebook's own panel keeps its nb-sp look. */
+.nb-sp-hubmode { display: flex; flex-direction: column; height: 100%; padding: 0; }
+.nb-sp-hubmode > .nb-sp { flex: 1 1 auto; min-height: 0; height: auto; }
+.nb-sp-hubbar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 30px;
+  padding: 2px 8px; border-bottom: 1px solid var(--background-modifier-border, #ddd); }
+.nb-sp-hubbar .nb-sp-hubbtn { min-height: 26px; padding: 1px 10px; font-size: 12px; cursor: pointer; }
+.nb-sp-hubbar .nb-sp-hubstate { font-size: 12px; color: var(--text-muted, #777); }
+.nb-sp-hubwrap { flex: 1 1 auto; min-height: 0; display: flex; }
+.nb-sp-hubframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--background-primary, #fff); }
+.nb-sp .nb-sp-hubnote { padding: 8px 10px; margin-bottom: 4px; font-size: 13px;
+  color: var(--text-muted, #777); border-bottom: 1px solid var(--background-modifier-border, #ddd); }

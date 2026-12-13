@@ -75,11 +75,21 @@ export class DocInkStore {
   private loaded = false;
   readonly ready: Promise<void>;
 
-  constructor(private adapter: InkAdapter, readonly root: string, readonly device: string, readonly docId: string) {
+  /**
+   * `docPath` is the doc's vault path: a doc under `<root>/private/` reads and writes its ink in
+   * `<root>/private/ink/` (S43), so a private doc's strokes never reach the synced folder.
+   */
+  constructor(
+    private adapter: InkAdapter,
+    readonly root: string,
+    readonly device: string,
+    readonly docId: string,
+    readonly docPath?: string,
+  ) {
     this.ready = this.load();
   }
 
-  get path(): string { return inkPath(this.root, this.docId, this.device); }
+  get path(): string { return inkPath(this.root, this.docId, this.device, this.docPath); }
 
   private own(): InkFile {
     let f = this.files.get(this.device);
@@ -88,7 +98,7 @@ export class DocInkStore {
   }
 
   private async load(): Promise<void> {
-    const folder = inkFolder(this.root);
+    const folder = inkFolder(this.root, this.docPath);
     let paths: string[] = [];
     let listed = false;
     try {
@@ -97,7 +107,7 @@ export class DocInkStore {
     } catch (e) { console.error('[study] ink: listing failed', e); }
     let ownOk = true;
     for (const p of paths) {
-      const dev = deviceOf(p, this.root, this.docId);
+      const dev = deviceOf(p, this.root, this.docId, this.docPath);
       if (!dev) continue;
       try {
         const text = await this.adapter.read(p);
@@ -122,7 +132,7 @@ export class DocInkStore {
 
   /** Re-reads another device's file after it changed on disk (sync). Own-file events are our writes. */
   async reload(path: string): Promise<boolean> {
-    const dev = deviceOf(path, this.root, this.docId);
+    const dev = deviceOf(path, this.root, this.docId, this.docPath);
     if (!dev || dev === this.device) return false;
     await this.ready;
     try {
@@ -275,7 +285,7 @@ export class DocInkStore {
     this.dirty = false;
     const text = serializeInkFile(this.docId, own.strokes, own.hide, own.keep);
     try {
-      const folder = inkFolder(this.root);
+      const folder = inkFolder(this.root, this.docPath);
       const parts = folder.split('/');
       for (let i = 1; i <= parts.length; i++) {
         const p = parts.slice(0, i).join('/');
